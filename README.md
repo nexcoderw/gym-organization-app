@@ -65,6 +65,20 @@ The dashboard and report use Nest's totals. Gross includes settled payments befo
 Net subtracts all confirmed refunds linked to those payments, even when a refund occurs after
 the selected period. Later refunds can therefore change the net total for an earlier period.
 
+## Verified releases
+
+Use Node.js 24.24.0 from `.nvmrc` in development, CI, the SSH session and production services.
+Before rollout, confirm that the host matches the Ubuntu 24.04 x86_64 runner's native dependencies
+and has Bash, tar and shasum. Protect the production environment and restrict deployments to main.
+
+CI scans source and build output with Gitleaks, rejects high or critical npm advisories and tests
+with isolated configuration. It packages the compiled output and locked dependencies once. The
+deployment job downloads the run's artifact by ID. Both the runner and host check SHA-256 before
+promotion. Keep runtime secrets on the host and SSH credentials in the production environment.
+
+Set `GYM_API_BASE_URL` and `MANAGER_BASE_DOMAIN` on the service before startup. The example domain
+used in CI is a placeholder for the build only.
+
 ## Local ports
 
 | Service    | Port |
@@ -75,7 +89,7 @@ the selected period. Later refunds can therefore change the net total for an ear
 
 ## Human setup and verification
 
-Use Node.js 22.14 or newer and npm 10 or newer. Review `package.json` with the npm-generated
+Use Node.js 24.24.0 and npm 10 or newer. Review `package.json` with the npm-generated
 `package-lock.json`; commit them as consecutive single-file commits when their dependency data agrees.
 
 ```bash

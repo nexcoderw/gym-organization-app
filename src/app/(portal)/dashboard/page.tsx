@@ -20,7 +20,13 @@ const numberFormatter = new Intl.NumberFormat('en-RW');
 const dateFormatter = new Intl.DateTimeFormat('en-RW', {
 	day: 'numeric',
 	month: 'short',
+	year: 'numeric',
 	timeZone: 'UTC',
+});
+const timestampFormatter = new Intl.DateTimeFormat('en-GB', {
+	dateStyle: 'medium',
+	timeStyle: 'short',
+	timeZone: 'Africa/Kigali',
 });
 
 function money(value: string): string {
@@ -118,7 +124,9 @@ export default async function DashboardPage({
 						<span>
 							Compared with {date(period.comparisonFromDate)} – {date(period.comparisonToDate)}
 						</span>
-						<span>All dates in Africa/Kigali</span>
+						<time dateTime={analytics.generatedAt}>
+							Updated {timestampFormatter.format(new Date(analytics.generatedAt))} (Kigali time)
+						</time>
 					</div>
 					<div className={styles.overview}>
 						<section className={styles.hero} aria-labelledby="revenue-heading">
@@ -128,7 +136,8 @@ export default async function DashboardPage({
 									<span>RWF</span> {money(metrics.netCollected.currentRwf)}
 								</h2>
 								<p className={styles.heroFoot}>
-									Gross payments less completed refunds in this period.
+									Settled payments in this period minus all confirmed refunds on those payments,
+									including later refunds.
 								</p>
 							</div>
 							<div className={styles.heroComparison}>
@@ -184,8 +193,7 @@ export default async function DashboardPage({
 						<section className={styles.breakdown} aria-labelledby="plans-heading">
 							<div className={styles.sectionHead}>
 								<div>
-									<p className={styles.kicker}>Membership plans</p>
-									<h2 id="plans-heading">By membership</h2>
+									<h2 id="plans-heading">Gross payments by plan</h2>
 								</div>
 							</div>
 							{analytics.planTotals.length ? (
@@ -204,8 +212,7 @@ export default async function DashboardPage({
 						<section className={styles.breakdown} aria-labelledby="methods-heading">
 							<div className={styles.sectionHead}>
 								<div>
-									<p className={styles.kicker}>Payment methods</p>
-									<h2 id="methods-heading">By payment method</h2>
+									<h2 id="methods-heading">Gross payments by method</h2>
 								</div>
 							</div>
 							{analytics.methodTotals.length ? (

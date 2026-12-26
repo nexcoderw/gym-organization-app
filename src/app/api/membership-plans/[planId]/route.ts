@@ -5,7 +5,7 @@ import { archiveMembershipPlan } from '@/lib/server/endpoints/membership-plans/a
 import { getMembershipPlan } from '@/lib/server/endpoints/membership-plans/get-membership-plan';
 import { updateMembershipPlan } from '@/lib/server/endpoints/membership-plans/update-membership-plan';
 import { requireOwnerCsrfToken } from '@/lib/server/owner-csrf';
-import { readJson, RequestError, requireSameOrigin } from '@/lib/server/request';
+import { readJson, requireSameOrigin } from '@/lib/server/request';
 import { errorResponse } from '@/lib/server/upstream';
 
 const mutationSchema = membershipPlanInputSchema.extend({ updatedAt: z.iso.datetime() }).strict();
@@ -42,9 +42,6 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
 		);
 		return Response.json(result.data, { headers: { 'Cache-Control': 'no-store' } });
 	} catch (error: unknown) {
-		if (error instanceof RequestError) {
-			return Response.json({ message: error.message }, { status: error.status });
-		}
 		return errorResponse(error);
 	}
 }
@@ -58,9 +55,6 @@ export async function DELETE(request: Request, context: RouteContext): Promise<R
 		await archiveMembershipPlan(planId, input.updatedAt, csrfToken, origin);
 		return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
 	} catch (error: unknown) {
-		if (error instanceof RequestError) {
-			return Response.json({ message: error.message }, { status: error.status });
-		}
 		return errorResponse(error);
 	}
 }

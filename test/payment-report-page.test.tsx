@@ -68,6 +68,12 @@ describe('payment report page', () => {
 		expect(screen.getByRole('heading', { name: 'Gross payments by plan' })).toBeTruthy();
 		expect(screen.getByText('Gold Plan')).toBeTruthy();
 		expect(screen.getByText('Bronze Plan')).toBeTruthy();
+		const chart = screen.getByRole('list', { name: 'Gross payment allocation by plan' });
+		expect(chart.querySelector('[style]')).toBeNull();
+		expect(Array.from(chart.querySelectorAll('rect'), (bar) => bar.getAttribute('width'))).toEqual([
+			'100%',
+			'50%',
+		]);
 	});
 
 	it('rejects invalid ranges without an upstream request', async () => {

@@ -176,14 +176,13 @@ export function PaymentReportWorkspace({
 											<strong>{plan.planName}</strong>
 											<span>{formatAmount(plan.grossRwf)}</span>
 										</div>
-										<div className={styles.barTrack} aria-hidden="true">
-											<span
+										<svg className={styles.barTrack} aria-hidden="true">
+											<rect
 												className={styles.barFill}
-												style={{
-													inlineSize: barWidth(plan.grossRwf, highestPlanTotal),
-												}}
+												width={barWidth(plan.grossRwf, highestPlanTotal)}
+												height="100%"
 											/>
-										</div>
+										</svg>
 									</li>
 								))}
 							</ol>

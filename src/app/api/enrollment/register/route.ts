@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { authenticatedSchema } from '@/lib/contracts';
-import { readJson, RequestError, requireSameOrigin } from '@/lib/server/request';
+import { readJson, requireSameOrigin } from '@/lib/server/request';
 import { copyOwnerCookies, errorResponse, upstreamJson } from '@/lib/server/upstream';
 
 const inputSchema = z
@@ -25,8 +25,6 @@ export async function POST(request: Request): Promise<Response> {
 		copyOwnerCookies(result.response, headers);
 		return Response.json(result.data, { status: 201, headers });
 	} catch (error: unknown) {
-		if (error instanceof RequestError)
-			return Response.json({ message: error.message }, { status: error.status });
 		return errorResponse(error);
 	}
 }

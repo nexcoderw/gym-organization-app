@@ -132,15 +132,18 @@ export function PaymentReportWorkspace({
 						<div className={styles.primaryFigure}>
 							<p>Net received</p>
 							<strong>{formatAmount(summary.netRwf)}</strong>
-							<span>Confirmed payments less confirmed refunds</span>
+							<span>
+								Gross payments minus all confirmed refunds on those payments, including refunds
+								confirmed after the selected period.
+							</span>
 						</div>
 						<dl className={styles.breakdown}>
 							<div>
-								<dt>Gross payments</dt>
+								<dt>Gross payments before refunds</dt>
 								<dd>{formatAmount(summary.grossRwf)}</dd>
 							</div>
 							<div>
-								<dt>Refunded</dt>
+								<dt>Confirmed refunds</dt>
 								<dd>{formatAmount(summary.refundedRwf)}</dd>
 							</div>
 							<div>
@@ -153,6 +156,10 @@ export function PaymentReportWorkspace({
 							</div>
 						</dl>
 					</div>
+					<p className={styles.planNote}>
+						The recorded count includes every status. Gross payments include only settled
+						payments and exclude pending, failed and voided payments.
+					</p>
 					<section className={styles.planSection} aria-labelledby="plan-revenue-title">
 						<div className={styles.planHeading}>
 							<div>

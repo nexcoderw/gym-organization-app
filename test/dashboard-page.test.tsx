@@ -73,6 +73,12 @@ describe('owner dashboard page', () => {
 			screen.getByRole('img', { name: 'Net revenue trend across the selected dates' }),
 		).toBeTruthy();
 		expect(screen.getByText('Gold')).toBeTruthy();
+		expect(screen.getByText('Gross payments by plan')).toBeTruthy();
+		expect(screen.getByText('Gross payments by method')).toBeTruthy();
+		expect(screen.getByText(/including later refunds/)).toBeTruthy();
+		expect(screen.getByText(/Updated .*Kigali time/).getAttribute('datetime')).toBe(
+			analytics.generatedAt,
+		);
 		expect(screen.queryByText('DEMO DATA')).toBeNull();
 	});
 

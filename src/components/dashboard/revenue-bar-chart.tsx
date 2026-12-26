@@ -45,9 +45,14 @@ export function RevenueBarChart({ points }: RevenueBarChartProps): ReactElement 
 								maximum === BigInt(0) ? 0 : Number((amount * BigInt(10000)) / maximum) / 100;
 							return (
 								<div className={styles.column} key={point.fromDate}>
-									<div className={styles.barTrack}>
-										<div className={styles.bar} style={{ height: `${percentage}%` }} />
-									</div>
+									<svg className={styles.barTrack} aria-hidden="true">
+										<rect
+											className={styles.bar}
+											width="100%"
+											height={`${percentage}%`}
+											y={`${100 - percentage}%`}
+										/>
+									</svg>
 									<span className={styles.tick}>
 										{tickIndices.has(index) ? labelDate(point.fromDate) : '\u00a0'}
 									</span>

@@ -93,6 +93,60 @@ afterEach(() => {
 	else Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
 });
 
+describe('payment status', () => {
+	it.each([
+		['CONFIRMED', 'Confirmed', 'counts toward gross payments'],
+		['PENDING', 'Pending', 'does not prove payment'],
+		['FAILED', 'Failed', 'payment failed'],
+		['VOIDED', 'Voided', 'payment was voided'],
+		['PARTIALLY_REFUNDED', 'Partially refunded', 'unrefunded balance'],
+		['REFUNDED', 'Refunded', 'fully refunded'],
+	] as const)('shows %s in the amount cell and receipt', async (status, label, explanation) => {
+		const refunded = status === 'REFUNDED' || status === 'PARTIALLY_REFUNDED';
+		const record: Payment = {
+			...payment,
+			status,
+			method: status === 'PENDING' || status === 'FAILED' ? 'MOBILE_MONEY' : 'CASH',
+			confirmedAt: status === 'CONFIRMED' || refunded ? payment.confirmedAt : null,
+			voidedAt: status === 'VOIDED' ? payment.createdAt : null,
+			refunds: refunded
+				? [
+						{
+							id: '66666666-6666-4666-8666-666666666666',
+							amount: status === 'REFUNDED' ? 30_000 : 5_000,
+							status: 'CONFIRMED',
+							reason: 'Plan cancellation',
+							providerReference: null,
+							createdAt: '2030-02-01T09:00:00.000Z',
+						},
+					]
+				: [],
+		};
+		fetchMock.mockResolvedValueOnce(Response.json(record));
+		render(
+			<PaymentsWorkspace
+				initialItems={[record]}
+				initialNextCursor={null}
+				initialErrorStatus={null}
+				initialToday="2030-02-02"
+			/>,
+		);
+
+		const amount = screen.getByRole('cell', { name: /30,000 RWF/ });
+		expect(within(amount).getByText(label)).toBeTruthy();
+		fireEvent.click(screen.getByRole('button', { name: `View receipt ${record.receiptNumber}` }));
+		const receipt = await screen.findByRole('dialog', { name: record.receiptNumber });
+		expect(within(receipt).getByText(label)).toBeTruthy();
+		expect(receipt.textContent).toContain(explanation);
+		expect(within(receipt).getByText('Recorded (Kigali)')).toBeTruthy();
+		if (refunded) {
+			const refund = within(receipt).getByText('Confirmed refund').nextElementSibling;
+			expect(refund?.textContent).toContain(status === 'REFUNDED' ? '30,000 RWF' : '5,000 RWF');
+			expect(refund?.querySelector('time')?.dateTime).toBe('2030-02-01T09:00:00.000Z');
+		}
+	});
+});
+
 describe('payments ledger search', () => {
 	it('searches payments through the backend after three characters', async () => {
 		vi.useFakeTimers();

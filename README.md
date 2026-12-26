@@ -146,3 +146,19 @@ Rendered pages use a fresh Content Security Policy nonce per request so Next.js 
 allowing arbitrary inline scripts. Keep this policy in `src/proxy.ts`; a static `script-src 'self'`
 header prevents the invitation client from starting and leaves the server-rendered loading state on
 screen.
+
+Dashboard revenue and report plan bars use SVG dimensions with CSS Module fills. Verify two
+different nonzero values on direct loads and client navigation under the production policy.
+Keep exact financial values in the accessible text alongside each chart.
+
+## Request and error handling
+
+JSON mutations require `application/json`. The server counts incoming bytes while reading and
+cancels oversized requests at the 16 KiB limit, including streams without a length header.
+Invalid JSON or UTF-8 returns 400, oversized bodies return 413 and other media types return 415.
+Exact Origin and applicable CSRF checks remain mandatory. Private errors use `Cache-Control: no-store`.
+
+The server reads up to 8 KiB for JSON conflicts and maps recognized API codes to local messages.
+It discards other error bodies and uses status-based text. Only a UUID-shaped upstream request ID
+may appear as a support reference. Never forward provider messages, exception details or headers.
+The 64 KiB success JSON limit and separate PDF limit still apply. Run `npm test` from `app/manager`.

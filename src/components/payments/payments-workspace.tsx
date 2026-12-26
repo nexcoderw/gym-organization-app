@@ -248,9 +248,7 @@ export function PaymentsWorkspace({
 			setCurrentPage(1);
 			setErrorStatus(null);
 			notify(
-				created.status === 'PENDING'
-					? `Payment ${created.receiptNumber} recorded as pending.`
-					: `Payment ${created.receiptNumber} recorded and confirmed.`,
+				`Payment ${created.receiptNumber} recorded as ${statusLabel(created.status).toLowerCase()}.`,
 				'success',
 			);
 			void load(
@@ -456,7 +454,11 @@ export function PaymentsWorkspace({
 										</td>
 										<td>{methodLabel(payment.method)}</td>
 										<td className={styles.amount}>
-											{new Intl.NumberFormat('en-RW').format(payment.amount)} <span>RWF</span>
+											{new Intl.NumberFormat('en-RW').format(payment.amount)}{' '}
+											<span className={styles.currency}>RWF</span>
+											<span className={styles.status} data-status={payment.status}>
+												{statusLabel(payment.status)}
+											</span>
 										</td>
 										<td className={styles.receiptColumn}>
 											<button
@@ -511,7 +513,7 @@ export function PaymentsWorkspace({
 				<Dialog
 					open
 					title={details.receiptNumber}
-					description="Payment details"
+					description={receiptDescription(details.status)}
 					onClose={() => setDetails(null)}
 				>
 					<dl className={styles.details}>
@@ -520,7 +522,7 @@ export function PaymentsWorkspace({
 							<dd>{details.memberName}</dd>
 						</div>
 						<div>
-							<dt>Amount</dt>
+							<dt>Original amount</dt>
 							<dd>{new Intl.NumberFormat('en-RW').format(details.amount)} RWF</dd>
 						</div>
 						<div>
@@ -532,7 +534,7 @@ export function PaymentsWorkspace({
 							<dd>{methodLabel(details.method)}</dd>
 						</div>
 						<div>
-							<dt>Received (Kigali)</dt>
+							<dt>Recorded (Kigali)</dt>
 							<dd>
 								{new Intl.DateTimeFormat('en-RW', {
 									dateStyle: 'medium',
@@ -541,6 +543,20 @@ export function PaymentsWorkspace({
 								}).format(new Date(details.occurredAt))}
 							</dd>
 						</div>
+						{details.refunds.map((refund) => (
+							<div key={refund.id}>
+								<dt>{statusLabel(refund.status)} refund</dt>
+								<dd>
+									{new Intl.NumberFormat('en-RW').format(refund.amount)} RWF ·{' '}
+									<time dateTime={refund.createdAt}>
+										{new Intl.DateTimeFormat('en-RW', {
+											dateStyle: 'medium',
+											timeZone: 'Africa/Kigali',
+										}).format(new Date(refund.createdAt))}
+									</time>
+								</dd>
+							</div>
+						))}
 						{details.allocations.map((allocation) => (
 							<div key={allocation.subscriptionId}>
 								<dt>Allocated to</dt>
@@ -579,6 +595,18 @@ function methodLabel(method: Payment['method']) {
 		OTHER: 'Other',
 	}[method];
 }
+
+function receiptDescription(status: Payment['status']) {
+	return {
+		PENDING: 'Awaiting confirmation. This record does not prove payment.',
+		CONFIRMED: 'This payment counts toward gross payments.',
+		FAILED: 'This payment failed and is excluded from collected totals.',
+		VOIDED: 'This payment was voided and is excluded from collected totals.',
+		PARTIALLY_REFUNDED: 'Only the unrefunded balance counts toward net collections.',
+		REFUNDED: 'This payment was fully refunded. Its net contribution is zero.',
+	}[status];
+}
+
 function statusLabel(status: Payment['status']) {
 	return {
 		PENDING: 'Pending',

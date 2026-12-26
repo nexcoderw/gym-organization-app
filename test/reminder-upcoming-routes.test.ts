@@ -75,7 +75,7 @@ describe('upcoming reminder BFF routes', () => {
 			`https://manager.test/api/reminders/subscriptions/${subscriptionId}/deliveries`,
 			{
 				method: 'POST',
-				headers: { Origin: 'https://manager.test' },
+				headers: { Origin: 'https://manager.test', 'Content-Type': 'application/json' },
 				body: JSON.stringify(message),
 			},
 		);
@@ -95,7 +95,7 @@ describe('upcoming reminder BFF routes', () => {
 			`https://manager.test/api/reminders/subscriptions/${subscriptionId}/deliveries`,
 			{
 				method: 'POST',
-				headers: { Origin: 'https://manager.test' },
+				headers: { Origin: 'https://manager.test', 'Content-Type': 'application/json' },
 				body: JSON.stringify({ ...message, subject: 'Invalid\nSubject' }),
 			},
 		);

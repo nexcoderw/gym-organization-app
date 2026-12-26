@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { BodyLimitError, boundedJson, hasJsonContent } from './bounded-json';
 import { ManagerOriginError, resolveManagerOrigin } from './manager-origin';
 
 const MAXIMUM_BODY_BYTES = 16 * 1024;
@@ -14,15 +15,14 @@ export function requireSameOrigin(request: Request): string {
 }
 
 export async function readJson(request: Request): Promise<unknown> {
-	const contentLength = Number(request.headers.get('content-length') ?? 0);
-	if (contentLength > MAXIMUM_BODY_BYTES) throw new RequestError(413, 'The request is too large.');
-	const text = await request.text();
-	if (Buffer.byteLength(text, 'utf8') > MAXIMUM_BODY_BYTES) {
-		throw new RequestError(413, 'The request is too large.');
+	if (!hasJsonContent(request.headers)) {
+		void request.body?.cancel().catch(() => undefined);
+		throw new RequestError(415, 'Send an application/json request.');
 	}
 	try {
-		return JSON.parse(text) as unknown;
-	} catch {
+		return await boundedJson(request, MAXIMUM_BODY_BYTES);
+	} catch (error: unknown) {
+		if (error instanceof BodyLimitError) throw new RequestError(413, 'The request is too large.');
 		throw new RequestError(400, 'The request is invalid.');
 	}
 }

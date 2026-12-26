@@ -21,8 +21,6 @@ export async function POST(request: Request): Promise<Response> {
 		copyOwnerCookies(result.response, headers);
 		return new Response(null, { status: 204, headers });
 	} catch (error: unknown) {
-		if (error instanceof RequestError)
-			return Response.json({ message: error.message }, { status: error.status });
 		return errorResponse(error);
 	}
 }

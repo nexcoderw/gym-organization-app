@@ -20,6 +20,54 @@ afterEach(() => {
 });
 
 describe('owner portal upstream resilience', () => {
+	it('uses only approved conflict copy and a validated request reference', async () => {
+		const reference = '11111111-1111-4111-8111-111111111111';
+		fetchMock.mockResolvedValueOnce(
+			Response.json(
+				{ error: { code: 'PAYMENT_EXCEEDS_BALANCE', message: 'private', details: ['private'] } },
+				{ status: 409, headers: { 'x-request-id': reference } },
+			),
+		);
+		await expect(upstreamJson('/owner/payments', {}, z.unknown())).rejects.toMatchObject({
+			status: 409,
+			message: `Check the remaining balance before recording this payment. Reference: ${reference}`,
+		});
+	});
+
+	it.each(['{', '{"message":"private"}', '{"error":{"code":"unknown","message":["private"]}}'])(
+		'keeps malformed and unknown conflicts private: %s',
+		async (body) => {
+			fetchMock.mockResolvedValueOnce(
+				new Response(body, {
+					status: 409,
+					headers: { 'Content-Type': 'application/json', 'x-request-id': 'private' },
+				}),
+			);
+			await expect(upstreamJson('/owner/payments', {}, z.unknown())).rejects.toMatchObject({
+				status: 409,
+				message: 'This request conflicts with the current record.',
+			});
+		},
+	);
+
+	it('cancels oversized chunked error bodies without exposing details', async () => {
+		const cancel = vi.fn();
+		const body = new ReadableStream({
+			start(controller) {
+				controller.enqueue(new Uint8Array(8192));
+				controller.enqueue(new Uint8Array(1));
+			},
+			cancel,
+		});
+		fetchMock.mockResolvedValueOnce(
+			new Response(body, { status: 409, headers: { 'Content-Type': 'application/json' } }),
+		);
+		await expect(upstreamJson('/owner/payments', {}, z.unknown())).rejects.toMatchObject({
+			message: 'This request conflicts with the current record.',
+		});
+		expect(cancel).toHaveBeenCalledOnce();
+	});
+
 	it('maps an unavailable API to a safe recoverable response', async () => {
 		fetchMock.mockRejectedValueOnce(new Error('private connection detail'));
 

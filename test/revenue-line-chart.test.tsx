@@ -43,12 +43,12 @@ describe('dashboard revenue chart', () => {
 		expect(screen.getByRole('list', { name: 'Revenue data points' }).textContent).toContain(
 			'15,000',
 		);
-		const bars = container.querySelectorAll('[style*="height"]');
+		const bars = container.querySelectorAll('svg rect');
 		expect(bars).toHaveLength(3);
-		expect(bars[0]?.getAttribute('style')).toContain('0%');
-		expect(bars[1]?.getAttribute('style')).toContain('100%');
-		expect(bars[2]?.getAttribute('style')).toContain('66.66%');
-		expect(container.querySelector('svg')).toBeNull();
+		expect(bars[0]?.getAttribute('height')).toBe('0%');
+		expect(bars[1]?.getAttribute('height')).toContain('100%');
+		expect(bars[2]?.getAttribute('height')).toContain('66.66%');
+		expect(container.querySelector('[style]')).toBeNull();
 	});
 
 	it('keeps all-zero and single-bucket periods finite', () => {
@@ -66,7 +66,7 @@ describe('dashboard revenue chart', () => {
 			/>,
 		);
 
-		expect(container.querySelector('[style*="height"]')?.getAttribute('style')).toContain('0%');
+		expect(container.querySelector('svg rect')?.getAttribute('height')).toBe('0%');
 		expect(container.textContent).not.toMatch(/NaN|Infinity/u);
 	});
 });

@@ -33,6 +33,9 @@ to the full matching gym dataset before each page is returned.
 The Payments workspace lists gym-scoped ledger entries with status, method, membership-plan, date and
 order filters, searches by member, receipt or provider reference, and opens read-only details. Selecting
 multiple plans matches payments allocated to any selected plan, including archived plans.
+Each amount includes a status label. Receipt details distinguish pending records from confirmed
+payments and show the original amount plus each refund's status, amount and recorded date.
+The existing-member picker uses the members route's default page size of 20 and follows its cursor.
 The New payment form accepts a new or existing member, active plan, start date, duration, method,
 provider reference when required and optional note. Nest calculates the inclusive end date and
 snapshots the plan's full price. `POST /api/payments/registrations` validates exact Origin, owner
@@ -58,6 +61,9 @@ the PDF adapter checks the content type and signature, caps the response at 32 M
 safe attachment filename. Both responses are private and `no-store`. The report page accepts an
 inclusive date range, server-renders validated payment totals, and offers a full, unpaginated PDF
 download. An empty range makes no report request; an unavailable summary is never shown as zero.
+The dashboard and report use Nest's totals. Gross includes settled payments before refunds.
+Net subtracts all confirmed refunds linked to those payments, even when a refund occurs after
+the selected period. Later refunds can therefore change the net total for an earlier period.
 
 ## Local ports
 

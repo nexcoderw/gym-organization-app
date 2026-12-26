@@ -61,6 +61,9 @@ describe('payment report page', () => {
 		expect(screen.getByText('Net received')).toBeTruthy();
 		expect(screen.getByText(`${new Intl.NumberFormat('en-RW').format(40_000)} RWF`)).toBeTruthy();
 		expect(screen.getByText(`${new Intl.NumberFormat('en-RW').format(45_000)} RWF`)).toBeTruthy();
+		expect(screen.getByText('Confirmed refunds').nextElementSibling?.textContent).toBe('5,000 RWF');
+		expect(screen.getByText(/refunds confirmed after the selected period/)).toBeTruthy();
+		expect(screen.getByText(/exclude pending, failed and voided payments/)).toBeTruthy();
 		expect(screen.getByRole('button', { name: 'Download full PDF' })).toBeTruthy();
 		expect(screen.getByRole('heading', { name: 'Gross payments by plan' })).toBeTruthy();
 		expect(screen.getByText('Gold Plan')).toBeTruthy();

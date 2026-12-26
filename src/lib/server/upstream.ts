@@ -3,9 +3,12 @@ import 'server-only';
 import { cookies, headers as requestHeaders } from 'next/headers';
 import { ZodError, type z } from 'zod';
 
+import { boundedJson, hasJsonContent } from './bounded-json';
 import { environment } from './environment';
 import { resolveManagerOrigin } from './manager-origin';
+import { RequestError } from './request';
 
+const MAXIMUM_ERROR_BYTES = 8 * 1024;
 const MAXIMUM_RESPONSE_BYTES = 64 * 1024;
 const MAXIMUM_PDF_BYTES = 32 * 1024 * 1024;
 const READ_TIMEOUT_MS = 30_000;
@@ -33,14 +36,18 @@ export async function upstreamJson<T>(
 	schema: z.ZodType<T>,
 ): Promise<{ readonly data: T; readonly response: Response }> {
 	const response = await requestOwnerUpstream(path, init, 'application/json');
-	if (
-		response.status !== 204 &&
-		response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json'
-	) {
+	if (response.status !== 204 && !hasJsonContent(response.headers)) {
 		await response.body?.cancel();
 		throw new UpstreamError(502, 'The service returned an incompatible response.');
 	}
-	const value = response.status === 204 ? undefined : await boundedJson(response.body);
+	let value: unknown;
+	if (response.status !== 204) {
+		try {
+			value = await boundedJson(response, MAXIMUM_RESPONSE_BYTES);
+		} catch {
+			throw new UpstreamError(502, 'The service returned an incompatible response.');
+		}
+	}
 	return { data: schema.parse(value), response };
 }
 
@@ -105,7 +112,12 @@ async function requestOwnerUpstream(
 	}
 	if (!response.ok) {
 		const message = await upstreamErrorMessage(response);
-		throw new UpstreamError(response.status, message);
+		const reference = response.headers.get('x-request-id');
+		const suffix =
+			reference && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu.test(reference)
+				? ` Reference: ${reference}`
+				: '';
+		throw new UpstreamError(response.status, message + suffix);
 	}
 	return response;
 }
@@ -128,6 +140,12 @@ export function copyOwnerCookies(source: Response, target: Headers): void {
 }
 
 export function errorResponse(error: unknown): Response {
+	if (error instanceof RequestError) {
+		return Response.json(
+			{ message: error.message },
+			{ status: error.status, headers: { 'Cache-Control': 'no-store' } },
+		);
+	}
 	const status =
 		error instanceof ZodError
 			? 400
@@ -150,64 +168,33 @@ function safeMessage(status: number): string {
 	if (status === 404) return 'The requested record is no longer available.';
 	if (status === 409) return 'This request conflicts with the current record.';
 	if (status === 412) return 'This membership changed elsewhere. Reload it and try again.';
+	if (status === 413) return 'Reduce the request size or choose a shorter date range.';
 	if (status === 429) return 'Too many attempts. Wait before trying again.';
 	return 'The service is temporarily unavailable.';
 }
 
+const conflictMessages = new Map([
+	['MEMBER_UNIQUE_CONFLICT', 'A member with this name or phone already exists. Check the member list.'],
+	['MEMBERSHIP_PLAN_NAME_CONFLICT', 'Choose a different membership plan name.'],
+	['PAYMENT_EXCEEDS_BALANCE', 'Check the remaining balance before recording this payment.'],
+	['PAYMENT_IDEMPOTENCY_CONFLICT', 'Check the original payment before changing its details.'],
+	['PAYMENT_MEMBER_PERIOD_OVERLAP', 'Choose dates outside the existing membership period.'],
+]);
+
 async function upstreamErrorMessage(response: Response): Promise<string> {
 	const fallback = safeMessage(response.status);
-	if (
-		response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json'
-	) {
+	if (response.status !== 409 || !hasJsonContent(response.headers)) {
+		void response.body?.cancel().catch(() => undefined);
 		return fallback;
 	}
 	try {
-		const body = (await response.json()) as {
-			message?: unknown;
-			error?: { message?: unknown; details?: unknown };
-		};
-		const messages = [body.message, body.error?.message];
-		for (const message of messages) {
-			if (typeof message === 'string' && message.trim() !== '') return message;
-			if (Array.isArray(message)) {
-				const values = message.filter((item): item is string => typeof item === 'string');
-				if (values.length > 0) return values.join(' ');
-			}
-		}
-		if (Array.isArray(body.error?.details)) {
-			const details = body.error.details.filter((item): item is string => typeof item === 'string');
-			if (details.length > 0) return details.join(' ');
-		}
-		return fallback;
+		const body = await boundedJson(response, MAXIMUM_ERROR_BYTES);
+		if (typeof body !== 'object' || !body || !('error' in body)) return fallback;
+		const error = body.error;
+		if (typeof error !== 'object' || !error || !('code' in error)) return fallback;
+		return typeof error.code === 'string' ? (conflictMessages.get(error.code) ?? fallback) : fallback;
 	} catch {
 		return fallback;
-	}
-}
-
-async function boundedJson(body: ReadableStream<Uint8Array> | null): Promise<unknown> {
-	if (body === null) throw new UpstreamError(502, 'The service returned an incompatible response.');
-	const reader = body.getReader();
-	const decoder = new TextDecoder();
-	let size = 0;
-	let text = '';
-	try {
-		while (true) {
-			const { done, value } = await reader.read();
-			if (done) break;
-			size += value.byteLength;
-			if (size > MAXIMUM_RESPONSE_BYTES) {
-				await reader.cancel();
-				throw new UpstreamError(502, 'The service returned an incompatible response.');
-			}
-			text += decoder.decode(value, { stream: true });
-		}
-		text += decoder.decode();
-		return JSON.parse(text) as unknown;
-	} catch (error) {
-		if (error instanceof UpstreamError) throw error;
-		throw new UpstreamError(502, 'The service returned an incompatible response.');
-	} finally {
-		reader.releaseLock();
 	}
 }
 

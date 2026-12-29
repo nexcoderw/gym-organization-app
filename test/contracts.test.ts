@@ -28,7 +28,7 @@ describe('owner portal contracts', () => {
 			userId: '11111111-1111-4111-8111-111111111111',
 			displayName: 'Aline Uwase',
 			email: 'aline@example.com',
-			assurance: 'aal1',
+			assurance: 'aal2',
 			expiresAt: '2030-01-01T08:00:00.000Z',
 			organizations: [
 				{

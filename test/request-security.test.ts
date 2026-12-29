@@ -7,7 +7,10 @@ const origin = 'https://manager.test';
 const encoder = new TextEncoder();
 
 function streamed(chunks: Uint8Array[], cancel = vi.fn(), length?: string) {
-	const headers = new Headers({ Origin: origin, 'Content-Type': 'application/json; charset=utf-8' });
+	const headers = new Headers({
+		Origin: origin,
+		'Content-Type': 'application/json; charset=utf-8',
+	});
 	if (length) headers.set('Content-Length', length);
 	const init = {
 		method: 'POST',

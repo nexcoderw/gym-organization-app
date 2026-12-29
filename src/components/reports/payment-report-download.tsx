@@ -3,7 +3,8 @@
 import { Download01Icon } from '@hugeicons/core-free-icons';
 import { useState } from 'react';
 
-import { Button } from '@/components/shared/button';
+import { routes } from '@/constants/routes';
+import { Button, ButtonLink } from '@/components/shared/button';
 
 import styles from './payment-report-workspace.module.css';
 
@@ -14,11 +15,13 @@ interface PaymentReportDownloadProps {
 }
 
 export function PaymentReportDownload({ href, fromDate, toDate }: PaymentReportDownloadProps) {
+	const [verify, setVerify] = useState(false);
 	const [pending, setPending] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
 	async function download(): Promise<void> {
 		setPending(true);
+		setVerify(false);
 		setError(null);
 		try {
 			const response = await fetch(href, {
@@ -26,6 +29,10 @@ export function PaymentReportDownload({ href, fromDate, toDate }: PaymentReportD
 				credentials: 'same-origin',
 				signal: AbortSignal.timeout(90_000),
 			});
+			if (response.status === 428) {
+				setVerify(true);
+				return;
+			}
 			if (!response.ok) {
 				setError(
 					response.status === 413
@@ -62,6 +69,14 @@ export function PaymentReportDownload({ href, fromDate, toDate }: PaymentReportD
 			<Button type="button" icon={Download01Icon} pending={pending} onClick={() => void download()}>
 				Download full PDF
 			</Button>
+			{verify && (
+				<div>
+					<p role="alert">For a full export, sign in again and retry within five minutes.</p>
+					<ButtonLink href={routes.login + '?verify=1'} icon={Download01Icon}>
+						Verify sign-in
+					</ButtonLink>
+				</div>
+			)}
 			{error ? (
 				<p role="alert" className={styles.downloadError}>
 					{error}

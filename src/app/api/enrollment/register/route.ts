@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
-import { authenticatedSchema } from '@/lib/contracts';
+import { mfaChallengeSchema } from '@/lib/contracts';
 import { readJson, requireSameOrigin } from '@/lib/server/request';
-import { copyOwnerCookies, errorResponse, upstreamJson } from '@/lib/server/upstream';
+import { errorResponse, upstreamJson } from '@/lib/server/upstream';
 
 const inputSchema = z
 	.object({
@@ -19,10 +19,10 @@ export async function POST(request: Request): Promise<Response> {
 		const result = await upstreamJson(
 			'/owner-enrollment/registrations',
 			{ method: 'POST', body, origin },
-			authenticatedSchema,
+			mfaChallengeSchema,
 		);
 		const headers = new Headers({ 'Cache-Control': 'no-store' });
-		copyOwnerCookies(result.response, headers);
+
 		return Response.json(result.data, { status: 201, headers });
 	} catch (error: unknown) {
 		return errorResponse(error);

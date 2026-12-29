@@ -157,8 +157,8 @@ export function PaymentReportWorkspace({
 						</dl>
 					</div>
 					<p className={styles.planNote}>
-						The recorded count includes every status. Gross payments include only settled
-						payments and exclude pending, failed and voided payments.
+						The recorded count includes every status. Gross payments include only settled payments
+						and exclude pending, failed and voided payments.
 					</p>
 					<section className={styles.planSection} aria-labelledby="plan-revenue-title">
 						<div className={styles.planHeading}>

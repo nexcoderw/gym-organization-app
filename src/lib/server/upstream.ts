@@ -117,6 +117,8 @@ async function requestOwnerUpstream(
 			reference && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu.test(reference)
 				? ` Reference: ${reference}`
 				: '';
+		if (response.status === 403 && message === 'Sign in again to verify this action.')
+			throw new UpstreamError(428, message);
 		throw new UpstreamError(response.status, message + suffix);
 	}
 	return response;
@@ -174,7 +176,10 @@ function safeMessage(status: number): string {
 }
 
 const conflictMessages = new Map([
-	['MEMBER_UNIQUE_CONFLICT', 'A member with this name or phone already exists. Check the member list.'],
+	[
+		'MEMBER_UNIQUE_CONFLICT',
+		'A member with this name or phone already exists. Check the member list.',
+	],
 	['MEMBERSHIP_PLAN_NAME_CONFLICT', 'Choose a different membership plan name.'],
 	['PAYMENT_EXCEEDS_BALANCE', 'Check the remaining balance before recording this payment.'],
 	['PAYMENT_IDEMPOTENCY_CONFLICT', 'Check the original payment before changing its details.'],
@@ -183,7 +188,7 @@ const conflictMessages = new Map([
 
 async function upstreamErrorMessage(response: Response): Promise<string> {
 	const fallback = safeMessage(response.status);
-	if (response.status !== 409 || !hasJsonContent(response.headers)) {
+	if (![403, 409].includes(response.status) || !hasJsonContent(response.headers)) {
 		void response.body?.cancel().catch(() => undefined);
 		return fallback;
 	}
@@ -192,7 +197,13 @@ async function upstreamErrorMessage(response: Response): Promise<string> {
 		if (typeof body !== 'object' || !body || !('error' in body)) return fallback;
 		const error = body.error;
 		if (typeof error !== 'object' || !error || !('code' in error)) return fallback;
-		return typeof error.code === 'string' ? (conflictMessages.get(error.code) ?? fallback) : fallback;
+		if (response.status === 403)
+			return error.code === 'OWNER_RECENT_MFA_REQUIRED'
+				? 'Sign in again to verify this action.'
+				: fallback;
+		return typeof error.code === 'string'
+			? (conflictMessages.get(error.code) ?? fallback)
+			: fallback;
 	} catch {
 		return fallback;
 	}

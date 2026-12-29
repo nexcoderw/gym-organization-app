@@ -19,10 +19,12 @@ import { Input } from '@/components/shared/input';
 import { routes } from '@/constants/routes';
 import {
 	acceptedSchema,
-	authenticatedSchema,
+	mfaChallengeSchema,
+	type MfaChallenge,
 	enrollmentChallengeSchema,
 	type EnrollmentChallenge,
 } from '@/lib/contracts';
+import { OwnerMfaForm } from './owner-mfa-form';
 import styles from './invitation-flow.module.css';
 
 type Stage = 'reading' | 'identity' | 'accept' | 'complete' | 'error';
@@ -30,6 +32,7 @@ const BROWSER_COMMAND_TIMEOUT_MS = 55_000;
 
 export function InvitationFlow() {
 	const router = useRouter();
+	const [mfa, setMfa] = useState<MfaChallenge | null>(null);
 	const invitationToken = useRef<string | null | undefined>(undefined);
 	const enrollmentRequest = useRef<Promise<EnrollmentChallenge> | null>(null);
 	const [stage, setStage] = useState<Stage>('reading');
@@ -109,8 +112,7 @@ export function InvitationFlow() {
 							password: form.get('password'),
 						}
 					: { challengeToken: challenge.challengeToken, password: form.get('password') };
-			await post(endpoint, body, authenticatedSchema);
-			setStage('accept');
+			setMfa(await post(endpoint, body, mfaChallengeSchema));
 		} catch (error: unknown) {
 			setMessage(toMessage(error));
 		} finally {
@@ -136,6 +138,22 @@ export function InvitationFlow() {
 		}
 	}
 
+	if (mfa)
+		return (
+			<Panel eyebrow="Secure invitation">
+				<OwnerMfaForm
+					initial={mfa}
+					restart={() => {
+						setMfa(null);
+						void retryEnrollment();
+					}}
+					complete={() => {
+						setMfa(null);
+						setStage('accept');
+					}}
+				/>
+			</Panel>
+		);
 	if (stage === 'reading')
 		return (
 			<Panel eyebrow="Secure invitation">

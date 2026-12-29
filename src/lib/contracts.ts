@@ -140,11 +140,31 @@ export const enrollmentChallengeSchema = z.object({
 
 export type EnrollmentChallenge = z.infer<typeof enrollmentChallengeSchema>;
 
-export const authenticatedSchema = z.object({
-	status: z.enum(['authenticated', 'verified']),
+export const mfaChallengeSchema = z.strictObject({
+	status: z.literal('mfa_required'),
+	challengeToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/u),
 	expiresAt: z.iso.datetime(),
-	csrfToken: z.string().min(16).max(512),
+	setupKey: z
+		.string()
+		.regex(/^[A-Z2-7]{32}$/u)
+		.optional(),
 });
+export type MfaChallenge = z.infer<typeof mfaChallengeSchema>;
+export const mfaProofSchema = z.strictObject({
+	challengeToken: mfaChallengeSchema.shape.challengeToken,
+	code: z.string().regex(/^(?:[0-9]{6}|[a-f0-9]{32})$/u),
+});
+export const mfaResultSchema = z.discriminatedUnion('status', [
+	mfaChallengeSchema,
+	z.strictObject({
+		status: z.literal('authenticated'),
+		expiresAt: z.iso.datetime(),
+		recoveryCodes: z
+			.array(z.string().regex(/^[a-f0-9]{32}$/u))
+			.length(8)
+			.optional(),
+	}),
+]);
 
 export const acceptedSchema = z.object({
 	status: z.literal('accepted'),
@@ -159,7 +179,7 @@ export const sessionSchema = z.object({
 	userId: z.uuid(),
 	displayName: z.string().min(1).max(160),
 	email: z.email(),
-	assurance: z.enum(['aal1', 'aal2']),
+	assurance: z.literal('aal2'),
 	expiresAt: z.iso.datetime(),
 	organizations: z.array(
 		z.object({

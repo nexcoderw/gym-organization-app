@@ -7,10 +7,13 @@ import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/shared/button';
 import { Input } from '@/components/shared/input';
 import { routes } from '@/constants/routes';
+import { mfaChallengeSchema, type MfaChallenge } from '@/lib/contracts';
+import { OwnerMfaForm } from './owner-mfa-form';
 import styles from './login-form.module.css';
 
 export function LoginForm() {
 	const router = useRouter();
+	const [challenge, setChallenge] = useState<MfaChallenge | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState('');
 	const [email, setEmail] = useState('');
@@ -24,21 +27,41 @@ export function LoginForm() {
 		try {
 			const response = await fetch('/api/auth/login', {
 				method: 'POST',
+				cache: 'no-store',
+				redirect: 'error',
+				signal: AbortSignal.timeout(55000),
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ email, password }),
 			});
-			const body = (await response.json()) as { message?: string };
-			if (!response.ok) throw new Error(body.message ?? 'Sign-in could not be completed.');
-			router.replace(routes.dashboard);
-			router.refresh();
-		} catch (error: unknown) {
-			setMessage(error instanceof Error ? error.message : 'Sign-in could not be completed.');
+			if (!response.ok) {
+				setMessage(
+					response.status === 429
+						? 'Too many attempts. Wait before signing in again.'
+						: 'Sign-in failed. Check your email and password.',
+				);
+				return;
+			}
+			setChallenge(mfaChallengeSchema.parse(await response.json()));
+		} catch {
+			setMessage('Sign-in could not be completed.');
 		} finally {
 			setPassword('');
 			setBusy(false);
 		}
 	}
 
+	if (challenge)
+		return (
+			<OwnerMfaForm
+				initial={challenge}
+				restart={() => setChallenge(null)}
+				complete={() => {
+					setChallenge(null);
+					router.replace(routes.dashboard);
+					router.refresh();
+				}}
+			/>
+		);
 	return (
 		<form className={styles.form} onSubmit={submit}>
 			<div className={styles.heading}>

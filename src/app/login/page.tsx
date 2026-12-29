@@ -6,8 +6,12 @@ import { routes } from '@/constants/routes';
 import { getOwnerSession } from '@/lib/server/session';
 
 export const metadata: Metadata = { title: 'Owner sign in' };
-export default async function LoginPage() {
-	if (await getOwnerSession()) redirect(routes.dashboard);
+export default async function LoginPage({
+	searchParams,
+}: {
+	searchParams: Promise<{ verify?: string }>;
+}) {
+	if ((await searchParams).verify !== '1' && (await getOwnerSession())) redirect(routes.dashboard);
 	return (
 		<PortalShell>
 			<LoginForm />

@@ -162,3 +162,17 @@ The server reads up to 8 KiB for JSON conflicts and maps recognized API codes to
 It discards other error bodies and uses status-based text. Only a UUID-shaped upstream request ID
 may appear as a support reference. Never forward provider messages, exception details or headers.
 The 64 KiB success JSON limit and separate PDF limit still apply. Run `npm test` from `app/manager`.
+
+## Owner verification
+
+Release with the owner MFA API and migrated DB. A password or invitation proof opens a
+five-minute challenge. For first use, add the displayed setup key to a time-based authenticator
+and enter its current six-digit code. Save the eight one-time recovery codes separately.
+The Manager keeps challenge material in component memory. Reloading requires restarting.
+For an unfinished invitation, reopen the original invitation link.
+
+The fixed `/api/auth/mfa/verify` adapter validates the response and host-only cookie pair.
+Only AAL2 sessions are accepted. Successful sign-in closes earlier owner sessions on all devices.
+A saved recovery code starts authenticator replacement after password verification. Confirm the
+replacement before continuing. A full report requires verification within five minutes.
+If prompted, sign in again and reopen the report to retry the download.

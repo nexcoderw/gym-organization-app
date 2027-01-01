@@ -84,6 +84,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	cleanup();
+	sessionStorage.removeItem('payment-attempt:fixture');
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
 	if (showModalDescriptor)
@@ -91,6 +92,91 @@ afterEach(() => {
 	else Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
 	if (closeDescriptor) Object.defineProperty(HTMLDialogElement.prototype, 'close', closeDescriptor);
 	else Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
+});
+
+describe('payment recovery', () => {
+	const workspace = (
+		<PaymentsWorkspace
+			recoveryScope="fixture"
+			initialItems={[]}
+			initialNextCursor={null}
+			initialErrorStatus={null}
+			initialToday="2030-01-01"
+		/>
+	);
+
+	async function submitRegistration(button: string) {
+		await waitFor(() =>
+			expect(screen.getByRole('button', { name: button }).hasAttribute('disabled')).toBe(false),
+		);
+		fireEvent.click(screen.getByRole('button', { name: button }));
+		fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Example Member' } });
+		fireEvent.change(screen.getByLabelText('Phone number'), {
+			target: { value: '+250700000001' },
+		});
+		fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+		await screen.findByRole('option', { name: /Basic Plan/ });
+		fireEvent.change(screen.getByLabelText('Membership plan'), {
+			target: { value: membershipPlans[0]?.id },
+		});
+		fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '2030-01-01' } });
+		fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+		fireEvent.click(screen.getByRole('button', { name: 'Register and record payment' }));
+	}
+
+	it('recovers the receipt after a lost response and reload without a second submission', async () => {
+		fetchMock
+			.mockResolvedValueOnce(Response.json({ items: membershipPlans, nextCursor: null }))
+			.mockImplementationOnce(async () => {
+				expect(sessionStorage.getItem('payment-attempt:fixture')).toBeTruthy();
+				throw new TypeError('Lost response');
+			})
+			.mockResolvedValueOnce(Response.json({ payment }))
+			.mockResolvedValueOnce(Response.json({ items: [payment], nextCursor: null }));
+		const first = render(workspace);
+		await submitRegistration('New payment');
+		await screen.findByRole('button', { name: 'Check payment status' });
+		const reference = sessionStorage.getItem('payment-attempt:fixture');
+		expect(reference).toMatch(
+			/^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/,
+		);
+		expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body))).toMatchObject({
+			idempotencyKey: reference,
+		});
+		first.unmount();
+		render(workspace);
+		fireEvent.click(await screen.findByRole('button', { name: 'Check payment status' }));
+		expect(await screen.findByRole('dialog', { name: payment.receiptNumber })).toBeTruthy();
+		expect(fetchMock.mock.calls[2]?.[0]).toBe('/api/payments/registrations/status');
+		expect(fetchMock.mock.calls[2]?.[1]?.body).toBe(JSON.stringify({ idempotencyKey: reference }));
+		const submissions = fetchMock.mock.calls.filter(([url]) => url === '/api/payments/registrations');
+		expect(submissions).toHaveLength(1);
+		expect(sessionStorage.getItem('payment-attempt:fixture')).toBeNull();
+	});
+
+	it('keeps the original key and timestamp after a failed lookup and a still-missing receipt', async () => {
+		const plans = { items: membershipPlans, nextCursor: null };
+		fetchMock
+			.mockResolvedValueOnce(Response.json(plans))
+			.mockRejectedValueOnce(new TypeError('Lost response'))
+			.mockResolvedValueOnce(Response.json({}, { status: 503 }))
+			.mockResolvedValueOnce(Response.json({ payment: null }))
+			.mockResolvedValueOnce(Response.json(plans))
+			.mockResolvedValueOnce(Response.json(payment, { status: 201 }))
+			.mockResolvedValueOnce(Response.json({ items: [payment], nextCursor: null }));
+		const first = render(workspace);
+		await submitRegistration('New payment');
+		await screen.findByRole('button', { name: 'Check payment status' });
+		first.unmount();
+		render(workspace);
+		fireEvent.click(await screen.findByRole('button', { name: 'Check payment status' }));
+		await screen.findByText(/Payments are temporarily unavailable/);
+		expect(screen.queryByRole('button', { name: 'New payment' })).toBeNull();
+		fireEvent.click(screen.getByRole('button', { name: 'Check payment status' }));
+		await submitRegistration('Retry payment');
+		await waitFor(() => expect(sessionStorage.getItem('payment-attempt:fixture')).toBeNull());
+		expect(fetchMock.mock.calls[5]?.[1]?.body).toBe(fetchMock.mock.calls[1]?.[1]?.body);
+	});
 });
 
 describe('payment status', () => {
@@ -125,6 +211,7 @@ describe('payment status', () => {
 		fetchMock.mockResolvedValueOnce(Response.json(record));
 		render(
 			<PaymentsWorkspace
+				recoveryScope="fixture"
 				initialItems={[record]}
 				initialNextCursor={null}
 				initialErrorStatus={null}
@@ -154,6 +241,7 @@ describe('payments ledger search', () => {
 		fetchMock.mockResolvedValueOnce(Response.json({ items: [payment], nextCursor: null }));
 		render(
 			<PaymentsWorkspace
+				recoveryScope="fixture"
 				initialItems={[payment]}
 				initialNextCursor={null}
 				initialErrorStatus={null}
@@ -186,6 +274,7 @@ describe('payments ledger search', () => {
 		fetchMock.mockResolvedValue(Response.json({ items: [payment], nextCursor: null }));
 		render(
 			<PaymentsWorkspace
+				recoveryScope="fixture"
 				initialItems={[payment]}
 				initialNextCursor={null}
 				initialErrorStatus={null}
@@ -233,6 +322,7 @@ describe('payments ledger search', () => {
 		fetchMock.mockResolvedValue(Response.json({ items: [], nextCursor: null }));
 		render(
 			<PaymentsWorkspace
+				recoveryScope="fixture"
 				initialItems={[payment]}
 				initialNextCursor={null}
 				initialErrorStatus={null}
@@ -261,6 +351,7 @@ describe('payments ledger search', () => {
 	it('shows subscription days and places the receipt action last', () => {
 		render(
 			<PaymentsWorkspace
+				recoveryScope="fixture"
 				initialItems={[payment]}
 				initialNextCursor={null}
 				initialErrorStatus={null}

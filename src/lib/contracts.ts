@@ -496,6 +496,9 @@ export const paymentSchema = z.strictObject({
 	),
 });
 
+export const paymentAttemptSchema = z.strictObject({ idempotencyKey: z.uuid() });
+export const paymentAttemptResultSchema = z.strictObject({ payment: paymentSchema.nullable() });
+
 export const paymentListSchema = z.strictObject({
 	items: z.array(paymentSchema).max(50),
 	nextCursor: databaseIdSchema.nullable(),

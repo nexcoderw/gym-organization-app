@@ -14,6 +14,7 @@ import { Toast, type ToastNotice } from '@/components/shared/toast';
 import { routes } from '@/constants/routes';
 import {
 	membershipPlanListSchema,
+	paymentAttemptResultSchema,
 	paymentListSchema,
 	paymentSchema,
 	type MembershipPlan,
@@ -21,6 +22,11 @@ import {
 	type PaymentOrder,
 	type RegisterPaymentInput,
 } from '@/lib/contracts';
+import {
+	clearPaymentReference,
+	readPaymentReference,
+	savePaymentReference,
+} from './payment-attempt';
 import { PaymentForm } from './payment-form';
 import { paymentErrorMessage, paymentRequest, PaymentRequestError } from './payment-requests';
 import { kigaliCalendarDate, subscriptionCountdown } from './payment-subscription-remaining';
@@ -32,7 +38,12 @@ import {
 } from './payment-toolbar';
 import styles from './payments-workspace.module.css';
 
+type Recovery =
+	| { phase: 'loading' | 'ready' | 'blocked' }
+	| { phase: 'uncertain' | 'retry'; reference: string };
+
 export function PaymentsWorkspace({
+	recoveryScope,
 	initialItems,
 	initialNextCursor,
 	initialErrorStatus,
@@ -41,6 +52,7 @@ export function PaymentsWorkspace({
 	initialPlanCursor = null,
 	planFilterUnavailable = false,
 }: {
+	readonly recoveryScope: string;
 	readonly initialItems: Payment[];
 	readonly initialNextCursor: string | null;
 	readonly initialErrorStatus: number | null;
@@ -72,12 +84,33 @@ export function PaymentsWorkspace({
 	const [details, setDetails] = useState<Payment | null>(null);
 	const [detailsLoading, setDetailsLoading] = useState<string | null>(null);
 	const [creating, setCreating] = useState(false);
+	const [recovery, setRecovery] = useState<Recovery>({ phase: 'loading' });
+	const [checking, setChecking] = useState(false);
+	const statusRequest = useRef<AbortController | null>(null);
+	const submission = useRef<AbortController | null>(null);
 	const [createError, setCreateError] = useState<string | null>(null);
 	const noticeId = useRef(0);
 	const [notice, setNotice] = useState<ToastNotice | null>(null);
 	const requestId = useRef(0);
 	const controller = useRef<AbortController | null>(null);
 	const dismissToast = useCallback(() => setNotice(null), []);
+	useEffect(() => {
+		let active = true;
+		void Promise.resolve().then(() => {
+			if (!active) return;
+			try {
+				const reference = readPaymentReference(recoveryScope);
+				setRecovery(reference ? { phase: 'uncertain', reference } : { phase: 'ready' });
+			} catch {
+				setRecovery({ phase: 'blocked' });
+			}
+		});
+		return () => {
+			active = false;
+			statusRequest.current?.abort();
+			submission.current?.abort();
+		};
+	}, [recoveryScope]);
 	useEffect(() => {
 		const calendarTimer = window.setInterval(
 			() => setToday(kigaliCalendarDate(new Date())),
@@ -225,14 +258,78 @@ export function PaymentsWorkspace({
 		}
 	}
 
+	function finishAttempt(reference: string) {
+		try {
+			clearPaymentReference(recoveryScope, reference);
+			setRecovery({ phase: 'ready' });
+		} catch {
+			setRecovery({ phase: 'blocked' });
+		}
+	}
+
+	async function checkStatus(reference: string) {
+		if (statusRequest.current || creating) return;
+		const request = new AbortController();
+		statusRequest.current = request;
+		setChecking(true);
+		setCreateError(null);
+		try {
+			const { payment } = await paymentRequest(
+				routes.paymentRegistrationStatusApi,
+				paymentAttemptResultSchema,
+				{
+					method: 'POST',
+					body: JSON.stringify({ idempotencyKey: reference }),
+					signal: AbortSignal.any([request.signal, AbortSignal.timeout(30_000)]),
+				},
+			);
+			if (request.signal.aborted) return;
+			if (payment === null) {
+				setRecovery({ phase: 'retry', reference });
+				return;
+			}
+			finishAttempt(reference);
+			setDialogOpen(false);
+			setDetails(payment);
+			void load({ status, method, order, fromDate, toDate });
+		} catch (error: unknown) {
+			if (request.signal.aborted) return;
+			setRecovery({ phase: 'uncertain', reference });
+			setCreateError(
+				error instanceof PaymentRequestError
+					? paymentErrorMessage(error.status)
+					: 'Payment status is unavailable. Check again before retrying.',
+			);
+		} finally {
+			statusRequest.current = null;
+			if (!request.signal.aborted) setChecking(false);
+		}
+	}
+
 	async function create(input: RegisterPaymentInput) {
+		if (statusRequest.current || submission.current) return;
+		if (recovery.phase !== 'ready' && recovery.phase !== 'retry') return;
+		if (recovery.phase === 'retry' && input.idempotencyKey !== recovery.reference) return;
+		try {
+			// Save before dispatch so even a reload during the request can recover the receipt.
+			savePaymentReference(recoveryScope, input.idempotencyKey);
+		} catch {
+			setRecovery({ phase: 'blocked' });
+			setCreateError('Payment not sent. Restore tab storage and reload to check prior attempts.');
+			return;
+		}
+		const request = new AbortController();
+		submission.current = request;
 		setCreating(true);
 		setCreateError(null);
 		try {
 			const created = await paymentRequest(routes.paymentRegistrationsApi, paymentSchema, {
 				method: 'POST',
 				body: JSON.stringify(input),
+				signal: AbortSignal.any([request.signal, AbortSignal.timeout(60_000)]),
 			});
+			if (request.signal.aborted) return;
+			finishAttempt(input.idempotencyKey);
 			setDialogOpen(false);
 			setStatus('ALL');
 			setMethod('ALL');
@@ -257,11 +354,22 @@ export function PaymentsWorkspace({
 				true,
 			);
 		} catch (error: unknown) {
+			if (request.signal.aborted) return;
+			if (
+				recovery.phase === 'ready' &&
+				error instanceof PaymentRequestError &&
+				[400, 401, 403, 404, 409, 422, 429].includes(error.status)
+			) {
+				finishAttempt(input.idempotencyKey);
+			} else {
+				setRecovery({ phase: 'uncertain', reference: input.idempotencyKey });
+			}
 			const message = error instanceof Error ? error.message : paymentErrorMessage(503);
 			setCreateError(message);
 			notify(message, 'error');
 		} finally {
-			setCreating(false);
+			submission.current = null;
+			if (!request.signal.aborted) setCreating(false);
 		}
 	}
 
@@ -297,19 +405,44 @@ export function PaymentsWorkspace({
 		toDate !== '' ||
 		membershipPlanIds.length > 0;
 	const failure = errorStatus !== null;
+	const newPayment = (
+		<Button
+			icon={Add01Icon}
+			disabled={checking || recovery.phase === 'loading' || recovery.phase === 'blocked'}
+			onClick={() => setDialogOpen(true)}
+		>
+			{recovery.phase === 'retry' ? 'Retry payment' : 'New payment'}
+		</Button>
+	);
+	const recoveryNotice =
+		recovery.phase === 'uncertain' || recovery.phase === 'retry' ? (
+			<div className={styles.recovery}>
+				<p role="status">
+					{recovery.phase === 'uncertain'
+						? 'A payment is unconfirmed. Check for a receipt before submitting again.'
+						: 'No receipt yet. The request may still be processing. Retry only the original details with the saved reference.'}
+				</p>
+				{createError ? <p role="alert">{createError}</p> : null}
+				<Button
+					icon={RefreshIcon}
+					pending={checking}
+					disabled={creating}
+					onClick={() => void checkStatus(recovery.reference)}
+				>
+					Check payment status
+				</Button>
+			</div>
+		) : recovery.phase === 'blocked' ? (
+			<p role="alert">Payment recovery requires tab storage. Restore access and reload.</p>
+		) : null;
 	return (
 		<div className={styles.page}>
 			<PageHeader
 				title="Payments"
 				description="Register members, record plan payments and review this gym’s ledger."
-				actions={
-					items.length > 0 ? (
-						<Button icon={Add01Icon} onClick={() => setDialogOpen(true)}>
-							New payment
-						</Button>
-					) : undefined
-				}
+				actions={items.length > 0 && recovery.phase !== 'uncertain' ? newPayment : undefined}
 			/>
+			{dialogOpen ? null : recoveryNotice}
 			<section className={styles.workspace} aria-label="Payments ledger">
 				{showToolbar ? (
 					<PaymentToolbar
@@ -382,11 +515,7 @@ export function PaymentsWorkspace({
 								>
 									Clear filters
 								</Button>
-							) : (
-								<Button icon={Add01Icon} onClick={() => setDialogOpen(true)}>
-									New payment
-								</Button>
-							)
+							) : recovery.phase === 'uncertain' ? null : newPayment
 						}
 					/>
 				) : (
@@ -492,21 +621,25 @@ export function PaymentsWorkspace({
 			{dialogOpen ? (
 				<Dialog
 					open
-					title="New payment"
+					title={recovery.phase === 'ready' ? 'New payment' : 'Payment recovery'}
 					description="Register a membership and record its full plan price."
 					onClose={() => {
-						if (!creating) {
+						if (!creating && !checking) {
 							setDialogOpen(false);
 							setCreateError(null);
 						}
 					}}
 				>
-					<PaymentForm
-						pending={creating}
-						submissionError={createError}
-						onSubmit={create}
-						onCancel={() => setDialogOpen(false)}
-					/>
+					{recoveryNotice}
+					<div hidden={recovery.phase === 'uncertain' || recovery.phase === 'blocked'}>
+						<PaymentForm
+							retryReference={recovery.phase === 'retry' ? recovery.reference : undefined}
+							pending={creating || checking}
+							submissionError={recovery.phase === 'ready' ? createError : null}
+							onSubmit={create}
+							onCancel={() => setDialogOpen(false)}
+						/>
+					</div>
 				</Dialog>
 			) : null}
 			{details ? (

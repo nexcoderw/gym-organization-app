@@ -45,6 +45,19 @@ the new form uses the atomic registration route. Unchanged retries reuse the key
 Cash is confirmed immediately; external methods remain pending until verified. Void and refund
 controls are not part of this frontend slice.
 
+Before submission the form stores one UUIDv7 reference in session storage, partitioned by an
+opaque digest of the current user and gym. The timestamp in the UUID restores the original
+request time. No form values, receipt, session credential or provider details are persisted.
+Blocked storage prevents submission. Closing the tab or clearing its storage can lose recovery.
+
+After an interruption or same-tab reload, use **Check payment status**. The fixed
+`POST /api/payments/registrations/status` route checks Origin, owner CSRF and the UUID body,
+then calls `POST /api/v1/owner/payments/registrations/status` with the owner cookies.
+Nest requires live gym access, payment read entitlement and matching recording user. A
+validated receipt opens directly. If none is visible yet, check again or retry with the
+original details. A reload requires re-entering those details. The same key and request time
+are reused. Failed checks retain the reference and block submission. Deploy the API first.
+
 The Reminders page lists memberships expiring within 14 days. An authorized gym owner can open an
 editable, prefilled email for a member and explicitly submit one reminder per registration. The
 fixed BFF route validates the subject and body, Origin and CSRF before forwarding to Nest. Nest

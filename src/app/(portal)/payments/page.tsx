@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Metadata } from 'next';
 
 import { kigaliCalendarDate } from '@/components/payments/payment-subscription-remaining';
@@ -11,7 +12,11 @@ import { UpstreamError } from '@/lib/server/upstream';
 export const metadata: Metadata = { title: 'Payments' };
 
 export default async function PaymentsPage() {
-	await requireOwnerPortalSession();
+	const { session, organization } = await requireOwnerPortalSession();
+	// Storage partition only. Nest independently checks the live principal on every lookup.
+	const recoveryScope = createHash('sha256')
+		.update(`${session.userId}:${organization.organizationId}`)
+		.digest('hex');
 	let initialItems: Payment[] = [];
 	let initialNextCursor: string | null = null;
 	let initialErrorStatus: number | null = null;
@@ -34,6 +39,8 @@ export default async function PaymentsPage() {
 	}
 	return (
 		<PaymentsWorkspace
+			key={recoveryScope}
+			recoveryScope={recoveryScope}
 			initialItems={initialItems}
 			initialNextCursor={initialNextCursor}
 			initialErrorStatus={initialErrorStatus}

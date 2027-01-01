@@ -18,5 +18,6 @@ export const routes = {
 	memberSubscriptionsApi: (id: string) => `/api/members/${encodeURIComponent(id)}/subscriptions`,
 	paymentsApi: '/api/payments',
 	paymentRegistrationsApi: '/api/payments/registrations',
+	paymentRegistrationStatusApi: '/api/payments/registrations/status',
 	paymentApi: (id: string) => `/api/payments/${encodeURIComponent(id)}`,
 } as const;

@@ -12,6 +12,7 @@ vi.mock('next/headers', () => ({
 import { GET as listPayments, POST } from '@/app/api/payments/route';
 import { GET as getPayment } from '@/app/api/payments/[paymentId]/route';
 import { POST as registerPayment } from '@/app/api/payments/registrations/route';
+import { POST as checkRegistration } from '@/app/api/payments/registrations/status/route';
 
 const id = '11111111-1111-4111-8111-111111111111';
 const syntheticId = 'ef9635e3-131b-08bb-b357-c2dbb0a4565e';
@@ -85,6 +86,39 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('payment BFF routes', () => {
+	it('checks the original reference privately through the fixed status route', async () => {
+		const attempt = { idempotencyKey: id };
+		fetchMock.mockResolvedValueOnce(Response.json({ payment }));
+		const response = await checkRegistration(post(attempt));
+		expect(response.status).toBe(200);
+		expect(response.headers.get('Cache-Control')).toBe('no-store');
+		expect(await response.json()).toEqual({ payment });
+		expect(fetchMock.mock.calls[0]?.[0]).toBe(
+			'https://api.manager.test/api/v1/owner/payments/registrations/status',
+		);
+		expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(JSON.stringify(attempt));
+		expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get('x-owner-csrf-token')).toBe(
+			'fictional-csrf',
+		);
+	});
+
+	it('keeps incompatible receipt responses private and unresolved', async () => {
+		fetchMock.mockResolvedValueOnce(Response.json({ payment: { internal: 'private' } }));
+		const response = await checkRegistration(post({ idempotencyKey: id }));
+		expect(response.status).toBe(503);
+		expect(await response.text()).not.toContain('private');
+	});
+
+	it('rejects forged scope, bad references, foreign origin and absent CSRF before lookup', async () => {
+		const attempt = { idempotencyKey: id };
+		expect((await checkRegistration(post({ ...attempt, userId: id }))).status).toBe(400);
+		expect((await checkRegistration(post({ idempotencyKey: 'bad' }))).status).toBe(400);
+		expect((await checkRegistration(post(attempt, 'https://foreign.test'))).status).toBe(403);
+		session.csrf = false;
+		expect((await checkRegistration(post(attempt))).status).toBe(403);
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
 	it('rejects foreign origins and missing CSRF before upstream work', async () => {
 		expect((await POST(post(input, 'https://foreign.test'))).status).toBe(403);
 		session.csrf = false;

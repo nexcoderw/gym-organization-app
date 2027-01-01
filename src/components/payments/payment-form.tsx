@@ -35,6 +35,7 @@ import {
 	type RegisterPaymentInput,
 } from '@/lib/contracts';
 
+import { attemptTime, newPaymentReference } from './payment-attempt';
 import { paymentEndDate } from './payment-period';
 import { paymentRequest } from './payment-requests';
 import styles from './payment-form.module.css';
@@ -43,11 +44,13 @@ type MemberMode = 'NEW' | 'EXISTING';
 type PaymentStep = 1 | 2 | 3;
 
 export function PaymentForm({
+	retryReference,
 	pending,
 	submissionError,
 	onCancel,
 	onSubmit,
 }: {
+	readonly retryReference?: string;
 	readonly pending: boolean;
 	readonly submissionError: string | null;
 	readonly onCancel: () => void;
@@ -72,7 +75,7 @@ export function PaymentForm({
 	const [providerReference, setProviderReference] = useState('');
 	const [note, setNote] = useState('');
 	const [errors, setErrors] = useState<Record<string, string>>({});
-	const attempt = useRef<{ fingerprint: string; key: string; occurredAt: string } | null>(null);
+	const attempt = useRef<{ fingerprint: string; key: string } | null>(null);
 	const inFlight = useRef(false);
 	const stepHeading = useRef<HTMLHeadingElement>(null);
 	const endDate = paymentEndDate(startDate, periodUnit, Number(periodCount));
@@ -177,19 +180,18 @@ export function PaymentForm({
 			note: note.trim(),
 		});
 		const previous = attempt.current;
-		const current =
-			previous?.fingerprint === fingerprint
-				? previous
-				: { fingerprint, key: crypto.randomUUID(), occurredAt: new Date().toISOString() };
-		attempt.current = current;
+		const key =
+			retryReference ??
+			(previous?.fingerprint === fingerprint ? previous.key : newPaymentReference());
+		attempt.current = { fingerprint, key };
 		const result = registerPaymentInputSchema.safeParse({
 			...(mode === 'NEW' ? { member: { name, phoneNumber, email } } : { memberId }),
 			subscription,
 			method,
-			occurredAt: current.occurredAt,
+			occurredAt: attemptTime(key),
 			providerReference: providerReference.trim(),
 			note: note.trim(),
-			idempotencyKey: current.key,
+			idempotencyKey: key,
 		});
 		if (!result.success) {
 			const messages = validationMessages(result.error.issues);

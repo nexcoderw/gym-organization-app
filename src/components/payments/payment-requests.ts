@@ -26,7 +26,7 @@ export async function paymentRequest<T>(
 	} catch {
 		throw new PaymentRequestError(
 			503,
-			'The payment request could not be confirmed. Refresh before retrying.',
+			'The payment request could not be confirmed. Check the payment status before retrying.',
 		);
 	}
 	if (!response.ok) {
